@@ -252,6 +252,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        removable.filter { runCatching { packageManager.getPackageInfo(it.first, 0) }.isFailure }
+            .forEach { (it.second.parent as? LinearLayout)?.removeView(it.second) }
         // O‘chirilgan ilovalarni ro‘yxatdan olib tashlash
         val left = risks.filter { runCatching { packageManager.getPackageInfo(it.pkg, 0) }.isSuccess }
         if (left.size != risks.size) {
@@ -385,18 +387,7 @@ class MainActivity : Activity() {
             }, { ring.finish(null); status.text = it }) { report ->
                 ring.finish(report.safety)
                 status.text = report.summary
-                report.findings.forEach { f ->
-                    val row = card()
-                    val texts = LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(label((if (f.danger) "⛔ " else "⚠️ ") + f.name, 16f, if (f.danger) CORAL else AMBER))
-                        addView(label(f.detail, 12f, MUTED))
-                    }
-                    row.addView(texts)
-                    row.setOnClickListener { act(f) }
-                    row.pressAnimation()
-                    results.addView(row)
-                }
+                report.items.forEach { f -> results.addView(resultRow(f)) }
             }
         }
         ring.pressAnimation()
@@ -414,15 +405,54 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
         else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
-    private fun act(f: Finding) {
-        val dialog = AlertDialog.Builder(this).setTitle(f.name).setMessage(f.detail).setNegativeButton("Yopish", null)
-        if (f.pkg != null) dialog.setPositiveButton("Ilovani o‘chirish") { _, _ ->
-            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${f.pkg}")))
+    private val removable = mutableListOf<Pair<String, View>>()
+
+    private fun resultRow(f: Finding): View = card().apply {
+        val icon = f.pkg?.let { runCatching { packageManager.getApplicationIcon(it) }.getOrNull() }
+        val image = ImageView(context)
+        if (icon != null) image.setImageDrawable(icon) else image.setImageResource(R.drawable.ic_apps)
+        addView(image, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val color = if (f.danger) CORAL else if (f.safe) MINT else AMBER
+        val state = if (f.danger) "Xavfli" else if (f.safe) "Toza ko‘rinadi" else "Shubhali"
+        val texts = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, dp(8), 0)
+            addView(label(f.name, 15f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            addView(label(state, 12f, color))
         }
-        if (f.file != null) dialog.setPositiveButton("Faylni o‘chirish") { _, _ ->
-            val ok = f.file.delete()
-            Toast.makeText(this, if (ok) "Fayl o‘chirildi" else "O‘chirib bo‘lmadi", Toast.LENGTH_SHORT).show()
+        addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val clean = label("Virusdan\ntozalash", 12f).apply {
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = if (f.safe) rounded(0xFF2A3560.toInt(), radius = 18) else rounded(CORAL, VIOLET, radius = 18)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            pressAnimation()
         }
-        dialog.show()
+        val row = this
+        clean.setOnClickListener { clean(f, row) }
+        addView(clean)
+        setOnClickListener {
+            AlertDialog.Builder(context).setTitle(f.name).setMessage(f.detail).setPositiveButton("Yopish", null).show()
+        }
+        f.pkg?.let { removable.add(it to row) }
+    }
+
+    private fun clean(f: Finding, row: View) {
+        val what = if (f.pkg != null) "ilovani" else "faylni"
+        val warning = if (f.safe) "Bunda virus belgisi topilmadi. " else ""
+        AlertDialog.Builder(this)
+            .setTitle(f.name)
+            .setMessage("${warning}Tozalash $what butunlay o‘chiradi, ichidagi ma’lumotlar yo‘qolishi mumkin. Davom etasizmi?")
+            .setPositiveButton("O‘chirish") { _, _ ->
+                if (f.pkg != null) {
+                    startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${f.pkg}")))
+                } else if (f.file?.delete() == true) {
+                    (row.parent as? LinearLayout)?.removeView(row)
+                } else {
+                    Toast.makeText(this, "O‘chirib bo‘lmadi", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Bekor qilish", null)
+            .show()
     }
 }

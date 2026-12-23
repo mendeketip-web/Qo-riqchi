@@ -6,8 +6,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Finding(val name: String, val detail: String, val danger: Boolean, val pkg: String? = null, val file: File? = null)
-data class Report(val findings: List<Finding>, val summary: String, val safety: Int)
+data class Finding(val name: String, val detail: String, val danger: Boolean, val pkg: String? = null, val file: File? = null,
+                   val safe: Boolean = false)
+data class Report(val items: List<Finding>, val summary: String, val safety: Int)
 
 /** Antiviruslarni sinash uchun xalqaro zararsiz EICAR faylining barmoq izi. */
 private const val EICAR = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
@@ -70,6 +71,7 @@ fun virusScan(context: Context, key: String, includeFiles: Boolean, progress: (I
 
     val all = apps + apks
     val infected = mutableSetOf<String>()
+    val notes = mutableMapOf<String, String>()
     var checked = 0
     var failed = 0
     progress(localEnd / 2, "Virus bazasi yuklanmoqda...")
@@ -91,6 +93,7 @@ fun virusScan(context: Context, key: String, includeFiles: Boolean, progress: (I
             if (i > 0) Thread.sleep(16000)
             runCatching { virusTotal(sha256(File(t.path)), key) }
                 .onSuccess { bad ->
+                    notes[t.path] = if (bad == null) "VirusTotal bazasida yo‘q" else "VirusTotal: tahdid topilmadi"
                     if (bad != null) checked++
                     if (bad != null && bad > 0) {
                         infected.add(t.path)
@@ -117,5 +120,10 @@ fun virusScan(context: Context, key: String, includeFiles: Boolean, progress: (I
         else "\nBazadagi ${base.size} ta virus bilan solishtirildi."
     if (!includeFiles) summary += "\nAPK fayllar tekshirilmadi: ruxsat berilmagan."
     val safety = (100 - dangers * 35 - warnings * 6).coerceIn(5, 100)
-    return Report(findings.sortedByDescending { it.danger }, summary, safety)
+    // Ro‘yxat: avval xavfli, keyin shubhali, so‘ng qolgan ilova va fayllar.
+    val listed = findings.map { it.pkg ?: it.file?.path }.toHashSet()
+    val rest = all.filter { (it.pkg ?: it.file?.path) !in listed }.map {
+        Finding(it.name, notes[it.path] ?: "Xavf belgisi topilmadi", false, it.pkg, it.file, safe = true)
+    }
+    return Report(findings.sortedByDescending { it.danger } + rest, summary, safety)
 }
