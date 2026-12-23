@@ -19,14 +19,15 @@ jobs:
           U="https://mb-api.abuse.ch/v2/files/exports/$KEY"
           curl -fsS --http1.1 --retry 3 -o recent.csv "$U/recent.csv"
           # To'liq ro'yxat katta: uzilsa, qolgan joyidan davom ettiriladi.
-          for i in 1 2 3 4 5 6 7 8; do
+          for i in $(seq 150); do
             rc=0
             curl -fsS --http1.1 -m 900 -C - -o full.zip "$U/full.csv.zip" || rc=$?
-            echo "::notice::to'liq ro'yxat, urinish $i: curl=$rc bayt=$(stat -c %s full.zip 2>/dev/null || echo 0)"
+            echo "urinish $i: curl=$rc bayt=$(stat -c %s full.zip 2>/dev/null || echo 0)"
             [ $rc -eq 0 ] && break
             [ $rc -eq 33 ] && rm -f full.zip
-            sleep 10
+            sleep 5
           done
+          echo "::notice::to'liq fayl: urinishlar=$i curl=$rc bayt=$(stat -c %s full.zip)"
           gh release download baza -p apk-hashes.txt || true
       - run: python3 tools/baza.py full.zip recent.csv
       - name: E'lon qilish
