@@ -16,7 +16,7 @@ jobs:
       - name: Yuklab olish
         run: |
           if [ -z "$KEY" ]; then echo "::error::ABUSE_CH_KEY maxfiy kaliti qo'shilmagan"; exit 1; fi
-          curl -fsSL -o full.zip "https://mb-api.abuse.ch/v2/files/exports/$KEY/full.csv.zip"
+          curl -fsSL --http1.1 --retry 3 --retry-all-errors -o full.zip "https://mb-api.abuse.ch/v2/files/exports/$KEY/full.csv.zip"
       - run: python3 tools/baza.py full.zip
       - name: E'lon qilish
         run: |
