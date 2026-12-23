@@ -356,42 +356,73 @@ class MainActivity : Activity() {
 
     // ---------- 5. Virus ----------
 
-    private fun virusPage() = page("Virus skaneri", "virustotal.com dan bepul API kalit oling. Faqat fayl barmoq izi yuboriladi.") {
+    private fun virusPage() = page("Antivirus", "Ilovalar va APK fayllarni tekshirish") {
+        val ring = ScanCircle(context)
+        val status = label("", 15f, MUTED).apply { gravity = Gravity.CENTER }
+        val results = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val input = EditText(context).apply {
-            hint = "VirusTotal API kaliti"
+            hint = "VirusTotal API kaliti (ixtiyoriy)"
             setText(prefs().getString("key", ""))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 14f
             setTextColor(TEXT)
             setHintTextColor(MUTED)
             background = rounded(CARD)
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
-        val status = label("", 15f).apply { setPadding(0, dp(14), 0, 0) }
-        addView(input)
-        addView(button("Virusga tekshirish") { start ->
+        ring.setOnClickListener {
+            if (ring.scanning) return@setOnClickListener
             val key = input.text.toString().trim()
-            if (key.isEmpty()) { status.text = "Avval API kalitni kiriting."; return@button }
             prefs().edit().putString("key", key).apply()
-            start.isEnabled = false
-            status.text = "Tekshirilmoqda, taxminan 2 daqiqa. Ilovani yopmang..."
-            // Bepul kalit daqiqasiga 4 ta so‘rovga ruxsat beradi.
+            ring.start()
+            results.removeAllViews()
+            status.text = "Tekshirilmoqda. Ilovani yopmang..."
+            val files = canReadFiles()
             background({
-                val list = checkApps(context).filter { it.score > 0 }.take(8)
-                list.mapIndexed { i, r ->
-                    if (i > 0) Thread.sleep(16000)
-                    val bad = virusTotal(sha256(java.io.File(r.apk)), key)
-                    runOnUiThread { status.text = "Tekshirildi: ${i + 1} / ${list.size}" }
-                    when {
-                        bad == null -> "❔ ${r.name}: bazada yo‘q"
-                        bad == 0 -> "✅ ${r.name}: tahdid topilmadi"
-                        else -> "⚠️ ${r.name}: $bad ta antivirus xavfli deb topdi"
-                    }
+                virusScan(context, key, files) { percent, text ->
+                    runOnUiThread { ring.update(percent); status.text = text }
                 }
-            }, { status.text = it; start.isEnabled = true }) { lines ->
-                start.isEnabled = true
-                status.text = if (lines.isEmpty()) "Tekshiriladigan ilova yo‘q." else lines.joinToString("\n\n")
+            }, { ring.finish(null); status.text = it }) { report ->
+                ring.finish(report.safety)
+                status.text = report.summary
+                report.findings.forEach { f ->
+                    val row = card()
+                    val texts = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(label((if (f.danger) "⛔ " else "⚠️ ") + f.name, 16f, if (f.danger) CORAL else AMBER))
+                        addView(label(f.detail, 12f, MUTED))
+                    }
+                    row.addView(texts)
+                    row.setOnClickListener { act(f) }
+                    row.pressAnimation()
+                    results.addView(row)
+                }
             }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+        ring.pressAnimation()
+        addView(ring, LinearLayout.LayoutParams(MATCH_PARENT, dp(330)))
         addView(status)
+        addView(results)
+        addView(button("APK fayllarni ham tekshirishga ruxsat") {
+            if (hasStorage()) status.text = "Ruxsat berilgan."
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
+        addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        addView(label("Kalit bo‘lmasa, faqat ruxsatlar tahlil qilinadi. Bepul kalit: virustotal.com. Faqat fayl barmoq izi yuboriladi.", 12f, MUTED))
+    }
+
+    private fun canReadFiles() =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun act(f: Finding) {
+        val dialog = AlertDialog.Builder(this).setTitle(f.name).setMessage(f.detail).setNegativeButton("Yopish", null)
+        if (f.pkg != null) dialog.setPositiveButton("Ilovani o‘chirish") { _, _ ->
+            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${f.pkg}")))
+        }
+        if (f.file != null) dialog.setPositiveButton("Faylni o‘chirish") { _, _ ->
+            val ok = f.file.delete()
+            Toast.makeText(this, if (ok) "Fayl o‘chirildi" else "O‘chirib bo‘lmadi", Toast.LENGTH_SHORT).show()
+        }
+        dialog.show()
     }
 }
