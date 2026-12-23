@@ -361,7 +361,7 @@ class MainActivity : Activity() {
         val status = label("", 15f, MUTED).apply { gravity = Gravity.CENTER }
         val results = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val input = EditText(context).apply {
-            hint = "VirusTotal API kaliti (ixtiyoriy)"
+            hint = "Qo‘shimcha: VirusTotal kaliti (shart emas)"
             setText(prefs().getString("key", ""))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             textSize = 14f
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
             if (hasStorage()) status.text = "Ruxsat berilgan."
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(16) })
         addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
-        addView(label("Kalit bo‘lmasa, faqat ruxsatlar tahlil qilinadi. Bepul kalit: virustotal.com. Faqat fayl barmoq izi yuboriladi.", 12f, MUTED))
+        addView(label("Virus bazasi avtomatik yangilanadi. VirusTotal kaliti faqat qo‘shimcha tekshiruv uchun.", 12f, MUTED))
     }
 
     private fun canReadFiles() =

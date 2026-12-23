@@ -3,6 +3,8 @@ package uz.qoriqchi
 import android.content.Context
 import android.os.Environment
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class Finding(val name: String, val detail: String, val danger: Boolean, val pkg: String? = null, val file: File? = null)
 data class Report(val findings: List<Finding>, val summary: String, val safety: Int)
@@ -10,6 +12,29 @@ data class Report(val findings: List<Finding>, val summary: String, val safety: 
 /** Antiviruslarni sinash uchun xalqaro zararsiz EICAR faylining barmoq izi. */
 private const val EICAR = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
 private const val CLOUD_LIMIT = 8
+
+private const val BASE_URL = "https://github.com/mendeketip-web/Qo-riqchi/releases/download/baza/apk-hashes.txt"
+
+/** Virus bazasini kuniga bir marta yuklaydi. Internet bo‘lmasa, eski nusxa ishlatiladi. */
+private fun loadBase(context: Context): Set<String> {
+    val cache = File(context.filesDir, "apk-hashes.txt")
+    if (System.currentTimeMillis() - cache.lastModified() > 24 * 60 * 60 * 1000L) {
+        runCatching {
+            val c = URL(BASE_URL).openConnection() as HttpURLConnection
+            c.connectTimeout = 10000
+            c.readTimeout = 30000
+            try {
+                check(c.responseCode == 200)
+                val temp = File(context.filesDir, "apk-hashes.tmp")
+                c.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+                check(temp.renameTo(cache))
+            } finally {
+                c.disconnect()
+            }
+        }
+    }
+    return if (cache.exists()) cache.readLines().toHashSet() else emptySet()
+}
 
 private class Target(val name: String, val path: String, val score: Int, val reasons: List<String>,
                      val pkg: String? = null, val file: File? = null)
@@ -47,9 +72,20 @@ fun virusScan(context: Context, key: String, includeFiles: Boolean, progress: (I
     val infected = mutableSetOf<String>()
     var checked = 0
     var failed = 0
+    progress(localEnd / 2, "Virus bazasi yuklanmoqda...")
+    val base = loadBase(context)
+    if (base.isNotEmpty()) {
+        all.forEachIndexed { i, t ->
+            progress(localEnd / 2 + (i + 1) * (localEnd / 2) / all.size, "Bazadan tekshirilmoqda...")
+            if (runCatching { sha256(File(t.path)) }.getOrNull() in base) {
+                infected.add(t.path)
+                findings.add(Finding(t.name, "Virus bazasida topildi (MalwareBazaar)", true, t.pkg, t.file))
+            }
+        }
+    }
     if (key.isNotEmpty()) {
         // Bepul kalit daqiqasiga 4 ta so‘rov qabul qiladi.
-        val queue = all.filter { it.score > 0 }.sortedByDescending { it.score }.take(CLOUD_LIMIT)
+        val queue = all.filter { it.score > 0 && it.path !in infected }.sortedByDescending { it.score }.take(CLOUD_LIMIT)
         queue.forEachIndexed { i, t ->
             progress(localEnd + i * (100 - localEnd) / queue.size, "Virus bazasi: ${i + 1} / ${queue.size}")
             if (i > 0) Thread.sleep(16000)
@@ -73,10 +109,12 @@ fun virusScan(context: Context, key: String, includeFiles: Boolean, progress: (I
     val warnings = findings.size - dangers
     var summary = "${apps.size} ta ilova, $fileCount ta fayl tekshirildi.\nXavfli: $dangers, shubhali: $warnings"
     summary += when {
-        key.isEmpty() -> "\nVirus bazasi ulanmagan (kalit yo‘q)."
+        key.isEmpty() -> ""
         failed > 0 -> "\nVirus bazasida $failed ta so‘rov bajarilmadi. Internet va kalitni tekshiring."
         else -> "\nVirus bazasida $checked ta ilova/fayl topildi va tekshirildi."
     }
+    summary += if (base.isEmpty()) "\nAvtomatik virus bazasi hali yuklanmagan."
+        else "\nBazadagi ${base.size} ta virus bilan solishtirildi."
     if (!includeFiles) summary += "\nAPK fayllar tekshirilmadi: ruxsat berilmagan."
     val safety = (100 - dangers * 35 - warnings * 6).coerceIn(5, 100)
     return Report(findings.sortedByDescending { it.danger }, summary, safety)
