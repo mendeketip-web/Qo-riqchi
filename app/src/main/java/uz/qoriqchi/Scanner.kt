@@ -79,27 +79,45 @@ private fun installer(pm: PackageManager, pkg: String): String? = runCatching {
     else pm.getInstallerPackageName(pkg)
 }.getOrNull()
 
-@Suppress("DEPRECATION")
-fun checkApps(context: Context): List<Risk> {
+/** Ruxsatlar va xizmatlar bo‘yicha xavf balli. */
+fun rate(p: PackageInfo): Pair<Int, MutableList<String>> {
+    var score = 0
+    val reasons = mutableListOf<String>()
+    p.requestedPermissions?.forEach { perm ->
+        DANGEROUS[perm]?.let { (text, points) -> reasons.add(text); score += points }
+    }
+    if (p.services?.any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" } == true) {
+        reasons.add("Maxsus imkoniyatlar xizmati bor (ekranni boshqara oladi)"); score += 4
+    }
+    return score to reasons
+}
+
+const val SCAN_FLAGS = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES
+const val RISKY = 7
+
+fun checkApp(context: Context, p: PackageInfo): Risk? {
     val pm = context.packageManager
-    val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES
-    return pm.getInstalledPackages(flags).mapNotNull { p: PackageInfo ->
-        val app = p.applicationInfo ?: return@mapNotNull null
-        if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0 || p.packageName == context.packageName) return@mapNotNull null
-        var score = 0
-        val reasons = mutableListOf<String>()
-        p.requestedPermissions?.forEach { perm ->
-            DANGEROUS[perm]?.let { (text, points) -> reasons.add(text); score += points }
-        }
-        if (p.services?.any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" } == true) {
-            reasons.add("Maxsus imkoniyatlar xizmati bor (ekranni boshqara oladi)"); score += 4
-        }
-        if (installer(pm, p.packageName) !in STORES) {
-            reasons.add("Rasmiy do‘kondan o‘rnatilmagan"); score += 3
-        }
-        Risk(app.loadLabel(pm).toString(), p.packageName, app.sourceDir, score, reasons)
+    val app = p.applicationInfo ?: return null
+    if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0 || p.packageName == context.packageName) return null
+    var (score, reasons) = rate(p)
+    if (installer(pm, p.packageName) !in STORES) {
+        reasons.add("Rasmiy do‘kondan o‘rnatilmagan"); score += 3
+    }
+    return Risk(app.loadLabel(pm).toString(), p.packageName, app.sourceDir, score, reasons)
+}
+
+@Suppress("DEPRECATION")
+fun checkApps(context: Context, progress: (Int) -> Unit = {}): List<Risk> {
+    val all = context.packageManager.getInstalledPackages(SCAN_FLAGS)
+    return all.mapIndexedNotNull { i, p ->
+        progress((i + 1) * 100 / all.size)
+        checkApp(context, p)
     }.sortedByDescending { it.score }
 }
+
+/** Taxminiy baho: har bir shubhali ilova foizni kamaytiradi. */
+fun safety(list: List<Risk>): Int =
+    (100 - list.filter { it.score >= RISKY }.sumOf { minOf(it.score, 12) }).coerceAtLeast(10)
 
 /** Faqat faylning hash qiymati yuboriladi. null = bazada yo‘q. */
 fun virusTotal(hash: String, key: String): Int? {
