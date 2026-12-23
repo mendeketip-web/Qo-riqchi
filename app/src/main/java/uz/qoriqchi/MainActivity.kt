@@ -171,7 +171,7 @@ class MainActivity : Activity() {
 
     // ---------- 1. Skaner ----------
 
-    private fun scanPage() = page("Qo‘riqchi", "Telefoningiz himoyasi") {
+    private fun scanPage() = page("Qo‘riqchi Pro", "Telefoningiz himoyasi") {
         circle = ScanCircle(context)
         circle.setOnClickListener { if (!circle.scanning) scanApps() }
         circle.pressAnimation()

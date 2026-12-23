@@ -6,11 +6,11 @@ android {
     namespace = "uz.qoriqchi"
     compileSdk = 35
     defaultConfig {
-        applicationId = "uz.qoriqchi"
+        applicationId = "uz.qoriqchi.pro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
