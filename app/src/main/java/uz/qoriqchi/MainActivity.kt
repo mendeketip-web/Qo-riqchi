@@ -21,6 +21,7 @@ import android.widget.*
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    private val SCAN = 2
     private val pages = mutableListOf<View>()
     private val tabs = mutableListOf<LinearLayout>()
     private var current = 0
@@ -43,7 +44,7 @@ class MainActivity : Activity() {
         }
         val content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        for (page in listOf(scanPage(), cleanPage(), cachePage(), appsPage(), virusPage())) {
+        for (page in listOf(cleanPage(), cachePage(), scanPage(), appsPage(), virusPage())) {
             page.visibility = View.GONE
             pages.add(page)
             content.addView(page)
@@ -54,25 +55,37 @@ class MainActivity : Activity() {
             setPadding(dp(4), dp(8), dp(4), dp(8))
         }
         val items = listOf(
-            R.drawable.ic_scan to "Skaner", R.drawable.ic_clean to "Tozalash",
-            R.drawable.ic_cache to "Kesh", R.drawable.ic_apps to "Ilovalar", R.drawable.ic_virus to "Virus"
+            R.drawable.ic_clean to "Tozalash", R.drawable.ic_cache to "Kesh",
+            R.drawable.ic_scan to "Skaner", R.drawable.ic_apps to "Ilovalar", R.drawable.ic_virus to "Virus"
         )
         items.forEachIndexed { i, (icon, name) ->
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(0, dp(6), 0, dp(6))
-                addView(ImageView(context).apply { setImageResource(icon) }, LinearLayout.LayoutParams(dp(24), dp(24)))
-                addView(label(name, 11f))
+                val middle = i == SCAN
+                val image = ImageView(context).apply {
+                    setImageResource(icon)
+                    if (middle) {
+                        background = rounded(0xFF0891B2.toInt(), VIOLET, radius = 34)
+                        setPadding(dp(16), dp(16), dp(16), dp(16))
+                        elevation = dp(6).toFloat()
+                    }
+                }
+                val box = if (middle) dp(68) else dp(26)
+                addView(image, LinearLayout.LayoutParams(box, box))
+                addView(label(name, 12f).apply { gravity = Gravity.CENTER; maxLines = 1 },
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 setOnClickListener { show(i) }
                 pressAnimation()
             }
             tabs.add(tab)
             bar.addView(tab, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
+        bar.gravity = Gravity.BOTTOM
         root.addView(bar)
         setContentView(root)
-        show(0)
+        show(SCAN)
     }
 
     private fun show(index: Int) {
@@ -87,8 +100,9 @@ class MainActivity : Activity() {
         }
         tabs.forEachIndexed { i, tab ->
             val color = if (i == index) CYAN else MUTED
-            tab.background = if (i == index) rounded(0x2222D3EE, radius = 16) else null
-            (tab.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(color)
+            val middle = i == SCAN
+            tab.background = if (i == index && !middle) rounded(0x2222D3EE, radius = 16) else null
+            (tab.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(if (middle) TEXT else color)
             (tab.getChildAt(1) as TextView).setTextColor(color)
         }
     }
@@ -175,7 +189,10 @@ class MainActivity : Activity() {
         circle = ScanCircle(context)
         circle.setOnClickListener { if (!circle.scanning) scanApps() }
         circle.pressAnimation()
-        addView(circle, LinearLayout.LayoutParams(MATCH_PARENT, dp(300)))
+        addView(circle, LinearLayout.LayoutParams(MATCH_PARENT, dp(390)).apply {
+            leftMargin = -dp(20); rightMargin = -dp(20)
+            bottomMargin = dp(12)
+        })
 
         val guard = Switch(context).apply {
             text = "Yangi ilovalardan himoya"

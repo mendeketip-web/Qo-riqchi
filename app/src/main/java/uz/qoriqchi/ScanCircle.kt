@@ -40,7 +40,7 @@ class ScanCircle(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val radius = minOf(cx, cy) * 0.72f
+        val radius = minOf(cx, cy) * 0.84f
         val accent = accent()
 
         // Tarqaluvchi to‘lqinlar
@@ -49,7 +49,7 @@ class ScanCircle(context: Context) : View(context) {
             val p = (phase + i * 0.5f) % 1f
             paint.color = accent
             paint.alpha = ((1f - p) * 55).toInt()
-            c.drawCircle(cx, cy, radius * (1f + p * 0.36f), paint)
+            c.drawCircle(cx, cy, radius * (1f + p * 0.18f), paint)
         }
 
         paint.alpha = 255
